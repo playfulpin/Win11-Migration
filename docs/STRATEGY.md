@@ -3,7 +3,7 @@
 > Supersedes `Win 11 PC migration strategy blueprint.md`, which covered only
 > capture and stopped before verification, cleanup and decommission.
 
-Version: **0.2.2**
+Version: **0.2.3**
 
 ## Goal and non-goals
 

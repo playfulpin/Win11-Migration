@@ -9,7 +9,7 @@ Run this **only after**:
 Order matters: accounts and licences first, data last, wipe very last. Once the
 disk is wiped, nothing here can be undone.
 
-Version: **0.2.2**
+Version: **0.2.3**
 
 ## 1. Final capture
 

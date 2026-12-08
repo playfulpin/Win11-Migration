@@ -3,6 +3,20 @@
 All notable changes to this project are documented here. Format follows
 Keep a Changelog; the project uses Semantic Versioning.
 
+## [0.2.3] - 2026-12-08
+
+### Added
+
+- `docs/NEXT.md`: transfer sizing measured on this PC (about 64 GB of file
+  trees, about 32 GB without Videos and Music) and a phased test checklist
+  covering audit, cleanup, capture, transfer, build, gate and decommission,
+  with the gaps that have never been executed called out. WSL is excluded
+  because the distro is exported and imported separately.
+
+### Changed
+
+- Version 0.2.3. Documentation only; no behaviour changes.
+
 ## [0.2.2] - 2026-12-08
 
 Cleanup can now run before the new PC exists, and the special cases that were

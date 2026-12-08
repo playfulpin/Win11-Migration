@@ -4,11 +4,11 @@
 # Sourced by lib/Migration.Common.psm1 (Get-MigrationConfig).  Values are data
 # only; no code is executed.
 #
-# Version:  0.2.2
+# Version:  0.2.3
 # Updated:  2026-12-07 CST
 # =============================================================================
 @{
-    Version          = '0.2.2'
+    Version          = '0.2.3'
 
     # Where capture artefacts live when -Vault is not passed on the command
     # line.  An external drive is strongly recommended (see README).

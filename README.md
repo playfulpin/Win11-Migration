@@ -8,7 +8,7 @@ vault: package list, configuration files, registry branches, WSL distro list
 and personal file trees. Cloning is avoided because it carries the old
 machine's drivers, device state and accumulated cruft across.
 
-Version: **0.2.2**
+Version: **0.2.3**
 
 ## Phase model
 

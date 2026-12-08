@@ -1,4 +1,4 @@
-# Version:  0.2.2
+# Version:  0.2.3
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -98,8 +98,8 @@ try {
     # Configuration
     # -------------------------------------------------------------------------
 
-    Test-Case -Name 'config version is 0.2.2' -Body {
-        Assert-Equal -Expected '0.2.2' -Actual $Config.Version
+    Test-Case -Name 'config version is 0.2.3' -Body {
+        Assert-Equal -Expected '0.2.3' -Actual $Config.Version
     }
 
     Test-Case -Name 'config exposes every required section' -Body {
