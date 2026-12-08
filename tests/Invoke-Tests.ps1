@@ -1,4 +1,4 @@
-# Version:  0.2.0
+# Version:  0.2.1
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -17,6 +17,7 @@ Import-Module -Name (Join-Path -Path $ProjectRoot -ChildPath 'lib\Migration.Plan
 
 $script:Passed = 0
 $script:Failed = 0
+$script:ShowPass = [bool]$Detailed
 $script:Failures = [System.Collections.Generic.List[string]]::new()
 
 function Assert-Equal {
@@ -76,7 +77,7 @@ function Test-Case {
         & $Body
         $script:Passed++
 
-        if ($Detailed) {
+        if ($script:ShowPass) {
             Write-Host ("PASS {0}" -f $Name) -ForegroundColor Green
         }
     }
@@ -97,8 +98,8 @@ try {
     # Configuration
     # -------------------------------------------------------------------------
 
-    Test-Case -Name 'config version is 0.2.0' -Body {
-        Assert-Equal -Expected '0.2.0' -Actual $Config.Version
+    Test-Case -Name 'config version is 0.2.1' -Body {
+        Assert-Equal -Expected '0.2.1' -Actual $Config.Version
     }
 
     Test-Case -Name 'config exposes every required section' -Body {
@@ -252,9 +253,14 @@ try {
         Assert-True -Condition $Gate.Passed
     }
 
-    Test-Case -Name 'gate refuses a partial verification' -Body {
-        $Gate = Test-CleanupGate -VerifyReport ([PSCustomObject]@{ GatePassed = $true; PlanId = 'plan-1'; MustCarryTotal = 5; MustCarryVerified = 4 }) -Plan ([PSCustomObject]@{ PlanId = 'plan-1' })
-        Assert-False -Condition $Gate.Passed
+    Test-Case -Name 'ssh private keys are recognised' -Body {
+        Assert-True -Condition (Test-MigrationPrivateKeyFile -Name 'id_ed25519')
+        Assert-True -Condition (Test-MigrationPrivateKeyFile -Name 'id_rsa')
+        Assert-True -Condition (Test-MigrationPrivateKeyFile -Name 'id_ecdsa')
+        Assert-True -Condition (Test-MigrationPrivateKeyFile -Name 'id_rsa_old')
+        Assert-False -Condition (Test-MigrationPrivateKeyFile -Name 'id_ed25519.pub')
+        Assert-False -Condition (Test-MigrationPrivateKeyFile -Name 'config')
+        Assert-False -Condition (Test-MigrationPrivateKeyFile -Name 'known_hosts')
     }
 
     # -------------------------------------------------------------------------

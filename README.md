@@ -8,7 +8,7 @@ vault: package list, configuration files, registry branches, WSL distro list
 and personal file trees. Cloning is avoided because it carries the old
 machine's drivers, device state and accumulated cruft across.
 
-Version: **0.2.0**
+Version: **0.2.1**
 
 ## Phase model
 
@@ -32,7 +32,7 @@ exists on the new PC.
 ```powershell
 # 1. Old PC: read-only audit and capture
 .\bin\01-Audit.ps1
-.\bin\02-Capture.ps1 -Vault E:\MigrationVault -Plan .\SoftwareInventory\cleanup-plan.json -CopyTrees
+.\bin\02-Capture.ps1 -Vault E:\MigrationVault -CopyTrees
 
 # 2. Export WSL distros (the exact commands are written for you)
 Get-Content E:\MigrationVault\wsl\export-commands.txt
@@ -43,9 +43,9 @@ Get-Content E:\MigrationVault\wsl\export-commands.txt
 .\bin\04-Verify.ps1 -Vault E:\MigrationVault -Plan .\SoftwareInventory\cleanup-plan.json
 
 # 4. Old PC: review, quarantine, then purge after the retention period
-.\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -VerifyReport E:\verify-report.json
-.\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -VerifyReport E:\verify-report.json -Mode Quarantine
-.\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -VerifyReport E:\verify-report.json -Mode Purge
+.\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json
+.\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -VerifyReport .\SoftwareInventory\verify-report.json -Mode Quarantine
+.\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -VerifyReport .\SoftwareInventory\verify-report.json -Mode Purge
 ```
 
 `05-Cleanup.ps1` refuses to run unless `verify-report.json` has
@@ -78,8 +78,10 @@ deprecated/     superseded scripts, kept read-only
    into `<vault>\quarantine\<run>\`, writes `quarantine-log.json` and generates
    `Restore-Quarantine.ps1`. Only `-Mode Purge`, after the retention period,
    removes anything.
-2. **A gate precedes cleanup.** Full verification of every `MustCarry` item is
-   required, for the same plan, before the old PC is touched.
+2. **A gate precedes cleanup.** Every captured artefact must be verified, for
+   the same plan, before the old PC is touched. Installed applications are
+   reported but do not gate cleanup: a fresh install never reproduces every
+   registry entry.
 3. **Paths are checked twice.** The plan only proposes items inside configured
    scan roots and outside `DenyPathPatterns`; the executor re-checks both
    before moving a file.

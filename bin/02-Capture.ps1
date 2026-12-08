@@ -1,4 +1,4 @@
-# Version:  0.2.0
+# Version:  0.2.1
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -8,9 +8,9 @@ param(
 
     [string]$ConfigPath = '',
 
-    [string]$Plan = '',
-
     [switch]$CopyTrees,
+
+    [switch]$IncludePrivateKeys,
 
     [int]$RobocopyThreads = 16
 )
@@ -38,7 +38,9 @@ function Copy-CaptureItem {
         [object]$Item,
 
         [Parameter(Mandatory)]
-        [string]$VaultConfigPath
+        [string]$VaultConfigPath,
+
+        [switch]$IncludePrivateKeys
     )
 
     $Source = Expand-MigrationPath -Path $Item.Source
@@ -67,9 +69,18 @@ function Copy-CaptureItem {
 
     if ($IsDirectory) {
         New-MigrationDirectory -Path $VaultPath | Out-Null
-        Copy-Item -Path (Join-Path -Path $Source -ChildPath '*') -Destination $VaultPath -Recurse -Force
+
+        foreach ($Child in (Get-ChildItem -LiteralPath $Source -Force)) {
+            if (-not $IncludePrivateKeys -and (Test-MigrationPrivateKeyFile -Name $Child.Name)) {
+                Write-MigrationLog -Level Warn -Message ('private key not captured (use -IncludePrivateKeys): {0}' -f $Child.FullName)
+                continue
+            }
+
+            Copy-Item -LiteralPath $Child.FullName -Destination $VaultPath -Recurse -Force
+        }
+
         $Record.IsDirectory = $true
-        $Record.FileCount = @(Get-ChildItem -LiteralPath $VaultPath -File -Recurse -ErrorAction SilentlyContinue).Count
+        $Record.FileCount = @(Get-ChildItem -LiteralPath $VaultPath -File -Recurse -Force -ErrorAction SilentlyContinue).Count
     }
     else {
         $Parent = Split-Path -Path $VaultPath -Parent
@@ -138,7 +149,9 @@ function Copy-FileTree {
         [object]$Item,
 
         [Parameter(Mandatory)]
-        [string]$Destination
+        [string]$Destination,
+
+        [int]$Threads = 16
     )
 
     $Source = Expand-MigrationPath -Path $Item.Source
@@ -169,7 +182,7 @@ function Copy-FileTree {
 
     Write-MigrationLog -Message ('robocopy {0} -> {1}' -f $Source, $Target)
 
-    & robocopy.exe $Source $Target /E /Z /R:2 /W:2 /MT:$RobocopyThreads /NP /NFL /NDL | Out-Null
+    & robocopy.exe $Source $Target /E /Z /R:2 /W:2 /MT:$Threads /NP /NFL /NDL | Out-Null
     $Code = $LASTEXITCODE
 
     if ($Code -ge 8) {
@@ -189,13 +202,7 @@ function Copy-FileTree {
 
 try {
     $VaultPath = Expand-MigrationPath -Path $Vault
-
-    if (-not [System.IO.Path]::IsPathRooted($VaultPath)) {
-        Write-MigrationLog -Level Error -Message 'Vault must be an absolute path.'
-        exit 2
-    }
-
-    $Config = Get-MigrationConfig -Path $ConfigPath
+    $Config    = Get-MigrationConfig -Path $ConfigPath
     $Root   = Get-MigrationRoot
     $LogDir = Resolve-MigrationConfigPath -Path $Config.LogDirectory -Root $Root
 
@@ -217,7 +224,6 @@ try {
 
     # Inventory and the winget package list.
     $Applications = @(Get-InstalledApplication)
-    Write-JsonFile -Path (Join-Path -Path $VaultInv -ChildPath 'apps.json') -InputObject @{ Applications = $Applications } | Out-Null
     $Applications | Export-Csv -LiteralPath (Join-Path -Path $VaultInv -ChildPath 'apps.csv') -NoTypeInformation -Encoding UTF8
 
     $Winget = Export-WinGetPackageList -Path (Join-Path -Path $VaultInv -ChildPath 'winget-export.json')
@@ -227,15 +233,6 @@ try {
     }
     else {
         Write-MigrationLog -Level Warn -Message $Winget.Message
-    }
-
-    # Applications proposed for uninstall are not required on the new PC.
-    $UninstallNames = @()
-
-    if (-not [string]::IsNullOrWhiteSpace($Plan)) {
-        $PlanObject = Read-JsonFile -Path $Plan
-        $UninstallNames = @($PlanObject.Items | Where-Object { $_.Action -eq 'Uninstall' } | ForEach-Object { [string]$_.Name })
-        Write-MigrationLog -Message ('plan {0}: {1} application(s) marked uninstall' -f $PlanObject.PlanId, $UninstallNames.Count)
     }
 
     $AppRecords = [System.Collections.Generic.List[object]]::new()
@@ -250,7 +247,6 @@ try {
             Version     = [string]$Application.Version
             PackageType = [string]$Application.PackageType
             PackageId   = [string]$Application.PackageId
-            MustCarry   = -not ($UninstallNames -contains [string]$Application.Name)
         })
     }
 
@@ -259,7 +255,7 @@ try {
     $ConfigRecords = [System.Collections.Generic.List[object]]::new()
 
     foreach ($Item in $Config.ConfigFiles) {
-        $ConfigRecords.Add((Copy-CaptureItem -Item $Item -VaultConfigPath $VaultConfig))
+        $ConfigRecords.Add((Copy-CaptureItem -Item $Item -VaultConfigPath $VaultConfig -IncludePrivateKeys:$IncludePrivateKeys))
     }
 
     # Registry keys.
@@ -292,13 +288,7 @@ try {
     $TreeRecords = [System.Collections.Generic.List[object]]::new()
 
     foreach ($Item in $Config.FileTrees) {
-        $TreeRecords.Add((Copy-FileTree -Item $Item -Destination $VaultTrees))
-    }
-
-    $PlanIdValue = ''
-
-    if (-not [string]::IsNullOrWhiteSpace($Plan)) {
-        $PlanIdValue = [string]$PlanObject.PlanId
+        $TreeRecords.Add((Copy-FileTree -Item $Item -Destination $VaultTrees -Threads $RobocopyThreads))
     }
 
     $Manifest = [ordered]@{
@@ -308,7 +298,6 @@ try {
         GeneratedAt   = (Get-Date).ToString('o')
         Machine       = Get-MigrationMachine
         Vault         = $VaultPath
-        PlanId        = $PlanIdValue
         Apps          = $AppRecords.ToArray()
         ConfigFiles   = $ConfigRecords.ToArray()
         RegistryKeys  = $RegistryRecords.ToArray()
@@ -354,13 +343,13 @@ catch {
 .PARAMETER Vault
     Destination root.  Must be absolute; an external drive is recommended.
 
-.PARAMETER Plan
-    Optional path to cleanup-plan.json.  Applications the plan proposes to
-    uninstall are recorded with MustCarry = $false.
-
 .PARAMETER CopyTrees
     Robocopy the configured FileTrees into the vault.  Without this switch
     the trees are recorded only and 04-Verify.ps1 reports them as Skipped.
+
+.PARAMETER IncludePrivateKeys
+    Also capture SSH private keys (id_rsa, id_dsa, id_ecdsa, id_ed25519).
+    They are skipped by default so an unencrypted vault never holds them.
 
 .EXAMPLE
     .\bin\02-Capture.ps1 -Vault E:\MigrationVault

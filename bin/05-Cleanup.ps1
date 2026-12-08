@@ -1,4 +1,4 @@
-# Version:  0.2.0
+# Version:  0.2.1
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
@@ -6,8 +6,7 @@ param(
     [Parameter(Mandatory)]
     [string]$Plan,
 
-    [Parameter(Mandatory)]
-    [string]$VerifyReport,
+    [string]$VerifyReport = '',
 
     [ValidateSet('Preview', 'Quarantine', 'Purge')]
     [string]$Mode = 'Preview',
@@ -46,9 +45,6 @@ function New-RestoreScript {
     $Lines.Add('.DESCRIPTION')
     $Lines.Add('    Moves every item in this run folder back to its original path.')
     $Lines.Add('    Run it only while the quarantine folder still exists.')
-    $Lines.Add('')
-    $Lines.Add('# Version:  0.2.0')
-    $Lines.Add('# Updated:  2026-12-07 CST')
     $Lines.Add('#>')
     $Lines.Add('')
     $Lines.Add('Set-StrictMode -Version Latest')
@@ -81,27 +77,37 @@ try {
         exit 2
     }
 
-    if (-not (Test-Path -LiteralPath $VerifyReport)) {
-        Write-MigrationLog -Level Error -Message "verify report not found: $VerifyReport"
-        exit 2
-    }
-
-    $PlanObject   = Read-JsonFile -Path $Plan
-    $VerifyObject = Read-JsonFile -Path $VerifyReport
+    $PlanObject = Read-JsonFile -Path $Plan
 
     if ([string]$PlanObject.Machine.ComputerName -ne $env:COMPUTERNAME) {
         Write-MigrationLog -Level Error -Message ("plan was generated on '{0}', this computer is '{1}'; refusing to act on foreign paths" -f $PlanObject.Machine.ComputerName, $env:COMPUTERNAME)
         exit 1
     }
 
-    $Gate = Test-CleanupGate -VerifyReport $VerifyObject -Plan $PlanObject
+    if ([string]::IsNullOrWhiteSpace($VerifyReport)) {
+        if ($Mode -ne 'Preview') {
+            Write-MigrationLog -Level Error -Message ("-Mode {0} requires -VerifyReport." -f $Mode)
+            exit 2
+        }
 
-    if (-not $Gate.Passed) {
-        Write-MigrationLog -Level Error -Message ('cleanup locked: {0}' -f $Gate.Reason)
-        exit 1
+        Write-MigrationLog -Level Warn -Message 'preview only: no verify report supplied, gate not evaluated.'
     }
+    else {
+        if (-not (Test-Path -LiteralPath $VerifyReport)) {
+            Write-MigrationLog -Level Error -Message "verify report not found: $VerifyReport"
+            exit 2
+        }
 
-    Write-MigrationLog -Message ('gate open: {0}' -f $Gate.Reason)
+        $VerifyObject = Read-JsonFile -Path $VerifyReport
+        $Gate = Test-CleanupGate -VerifyReport $VerifyObject -Plan $PlanObject
+
+        if (-not $Gate.Passed) {
+            Write-MigrationLog -Level Error -Message ('cleanup locked: {0}' -f $Gate.Reason)
+            exit 1
+        }
+
+        Write-MigrationLog -Message ('gate open: {0}' -f $Gate.Reason)
+    }
 
     $QuarantineItems = @($PlanObject.Items | Where-Object { $_.Action -eq 'Quarantine' })
     $QuarantineRoot  = Join-Path -Path $VaultPath -ChildPath 'quarantine'
@@ -259,14 +265,18 @@ catch {
     Preview (default) reports what would happen, Quarantine moves plan items
     into the vault, Purge deletes expired quarantine runs.
 
+.PARAMETER VerifyReport
+    verify-report.json from 04-Verify.ps1.  Required for Quarantine and Purge;
+    Preview runs without it because it changes nothing.
+
 .PARAMETER RetentionDays
     Overrides the configured retention period for Purge.
 
 .EXAMPLE
-    .\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -VerifyReport E:\verify-report.json
+    .\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json
 
 .EXAMPLE
-    .\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -VerifyReport E:\verify-report.json -Mode Quarantine -WhatIf
+    .\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -VerifyReport .\SoftwareInventory\verify-report.json -Mode Quarantine -WhatIf
 
 .NOTES
     Exit codes: 0 success, 1 gate refused or operational failure, 2 usage error.

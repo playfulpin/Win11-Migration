@@ -3,7 +3,7 @@
 > Supersedes `Win 11 PC migration strategy blueprint.md`, which covered only
 > capture and stopped before verification, cleanup and decommission.
 
-Version: **0.2.0**
+Version: **0.2.1**
 
 ## Goal and non-goals
 
@@ -30,7 +30,7 @@ that debt.
 |---|---|---|
 | 1. Software | registry uninstall keys + AppX + `winget export` | `03-Build.ps1` (`winget import`), manual list for the rest |
 | 2. App settings | selected `%APPDATA%` / `%LOCALAPPDATA%` files | `03-Build.ps1` before first launch |
-| 3. Dev & CLI | `$PROFILE`, Terminal `settings.json`, `.ssh`, `.gitconfig`, WSL distro list | `03-Build.ps1`; WSL imported manually from the recorded commands |
+| 3. Dev & CLI | `$PROFILE`, Terminal `settings.json`, `.ssh` (private keys opt-in), `.gitconfig`, WSL distro list | `03-Build.ps1`; WSL imported manually from the recorded commands |
 | 4. System tweaks | `HKCU` registry exports, user environment variables | `03-Build.ps1 -RestoreRegistry` (opt-in) |
 | 5. Personal files | `robocopy /E /Z /MT:16` into the vault | copy back from the vault |
 
@@ -88,6 +88,11 @@ Two consequences:
 4. Cleanup requires a passing verify report for the same `PlanId`, produced by
    `04-Verify.ps1`, and a plan generated on the same computer.
 5. Registry restore and hardening are opt-in switches, not defaults.
+6. Only captured artefacts gate cleanup. Installed applications are reported
+   for review; driver packages, OEM utilities and updaters are not expected on
+   a fresh install and cannot block the gate.
+7. SSH private keys are not captured unless `-IncludePrivateKeys` is passed, so
+   an unencrypted vault never holds them.
 
 ## Open decisions
 

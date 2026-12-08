@@ -1,4 +1,4 @@
-# Version:  0.2.0
+# Version:  0.2.1
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
@@ -155,7 +155,7 @@ try {
     }
 
     # 2. Manual install list: registry apps that winget does not report.
-    $ManualApps = @($Manifest.Apps | Where-Object { $_.MustCarry -and $_.PackageType -eq 'Win32' })
+    $ManualApps = @($Manifest.Apps | Where-Object { $_.PackageType -eq 'Win32' })
     $ManualPath = Join-Path -Path $OutputDirectory -ChildPath 'manual-install-list.csv'
     $ManualApps | Export-Csv -LiteralPath $ManualPath -NoTypeInformation -Encoding UTF8
     $Report.ManualApps = $ManualApps.Count
@@ -207,17 +207,30 @@ try {
         $Applied = 0
 
         foreach ($Item in $PlanObject.Items) {
-            if ($PSCmdlet.ShouldProcess([string]$Item.Name, [string]$Item.Action)) {
-                switch ([string]$Item.Action) {
-                    'DisableService' {
-                        Set-Service -Name ([string]$Item.Name) -StartupType Disabled -ErrorAction Stop
-                        $Applied++
-                    }
-                    'DisableTask' {
-                        Disable-ScheduledTask -TaskName ([string]$Item.Name) -TaskPath ([string]$Item.Identifier) -ErrorAction Stop | Out-Null
-                        $Applied++
-                    }
+            $Action = [string]$Item.Action
+
+            if ($Action -ne 'DisableService' -and $Action -ne 'DisableTask') {
+                continue
+            }
+
+            if (-not $PSCmdlet.ShouldProcess([string]$Item.Name, $Action)) {
+                continue
+            }
+
+            try {
+                if ($Action -eq 'DisableService') {
+                    Set-Service -Name ([string]$Item.Name) -StartupType Disabled -ErrorAction Stop
                 }
+                else {
+                    Disable-ScheduledTask -TaskName ([string]$Item.Name) -TaskPath ([string]$Item.Identifier) -ErrorAction Stop | Out-Null
+                }
+
+                $Applied++
+            }
+            catch {
+                $Message = ('hardening failed for {0}: {1}' -f $Item.Name, $_.Exception.Message)
+                $Report.Errors += $Message
+                Write-MigrationLog -Level Warn -Message $Message
             }
         }
 

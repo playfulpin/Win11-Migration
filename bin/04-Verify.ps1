@@ -1,4 +1,4 @@
-# Version:  0.2.0
+# Version:  0.2.1
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -169,38 +169,45 @@ try {
         }
     }
 
-    # Applications.
+    # Applications: informational only. A fresh install will not reproduce
+    # driver packages, OEM utilities or every runtime, so applications cannot
+    # gate the cleanup; only artefacts this pipeline actually captured can.
     if (-not $SkipApps) {
-        $Installed = @(Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-                ForEach-Object { [string](Get-ObjectPropertyValue -InputObject $_ -Name 'DisplayName') } |
-                Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        $Installed = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList ([System.StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($Entry in (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue)) {
+            $DisplayName = Get-ObjectPropertyValue -InputObject $Entry -Name 'DisplayName'
+
+            if (-not [string]::IsNullOrWhiteSpace($DisplayName)) {
+                $Installed.Add($DisplayName) | Out-Null
+            }
+        }
+
+        $AppxNames = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList ([System.StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($Package in (Get-AppxPackage -ErrorAction SilentlyContinue)) {
+            $PackageName = Get-ObjectPropertyValue -InputObject $Package -Name 'Name'
+
+            if (-not [string]::IsNullOrWhiteSpace($PackageName)) {
+                $AppxNames.Add($PackageName) | Out-Null
+            }
+        }
 
         foreach ($Item in $Manifest.Apps) {
-            if (-not [bool]$Item.MustCarry) {
-                continue
-            }
-
             $Name = [string]$Item.Name
 
             if ($Item.PackageType -eq 'AppX') {
-                $Package = Get-AppxPackage -Name $Name -ErrorAction SilentlyContinue
-
-                if ($null -ne $Package) {
-                    $Results.Add((Add-VerifyResult -Category 'Application' -Name $Name -Status 'Verified' -Detail 'AppX registered'))
-                }
-                else {
-                    $Results.Add((Add-VerifyResult -Category 'Application' -Name $Name -Status 'Missing' -Detail 'AppX not registered'))
-                }
-
-                continue
-            }
-
-            if ($Installed -contains $Name) {
-                $Results.Add((Add-VerifyResult -Category 'Application' -Name $Name -Status 'Verified' -Detail 'uninstall entry present'))
+                $Found  = $AppxNames.Contains($Name)
+                $Detail = if ($Found) { 'AppX registered' } else { 'AppX not registered' }
             }
             else {
-                $Results.Add((Add-VerifyResult -Category 'Application' -Name $Name -Status 'Missing' -Detail 'no uninstall entry'))
+                $Found  = $Installed.Contains($Name)
+                $Detail = if ($Found) { 'uninstall entry present' } else { 'no uninstall entry' }
             }
+
+            $Status = if ($Found) { 'Verified' } else { 'Missing' }
+
+            $Results.Add((Add-VerifyResult -Category 'Application' -Name $Name -MustCarry $false -Status $Status -Detail $Detail))
         }
     }
 
@@ -281,11 +288,15 @@ try {
     $Total     = $GateItems.Count
     $GatePassed = ($Total -gt 0 -and $Verified -eq $Total)
 
-    $PlanIdValue = [string]$Manifest.PlanId
+    $PlanIdValue = ''
 
     if (-not [string]::IsNullOrWhiteSpace($Plan)) {
         $PlanObject = Read-JsonFile -Path $Plan
         $PlanIdValue = [string]$PlanObject.PlanId
+    }
+
+    if ([string]::IsNullOrWhiteSpace($PlanIdValue)) {
+        Write-MigrationLog -Level Warn -Message 'no -Plan supplied: the report cannot unlock cleanup.'
     }
 
     $Report = [ordered]@{
@@ -336,9 +347,11 @@ catch {
     Verify that a capture was restored on this PC.
 
 .DESCRIPTION
-    Runs on the NEW PC.  Checks every manifest item and writes
-    verify-report.json.  The GatePassed field is what 05-Cleanup.ps1 requires:
-    cleanup on the old PC is refused until every MustCarry item is verified.
+    Runs on the NEW PC.  Verifies the artefacts this pipeline captured and
+    writes verify-report.json.  GatePassed is what 05-Cleanup.ps1 requires:
+    cleanup on the old PC is refused until every required artefact is
+    verified.  Installed applications are reported but never gate cleanup, as
+    a fresh install does not reproduce every registry entry.
 
     Items that were never captured (a source that did not exist, or a tree
     skipped because 02-Capture.ps1 ran without -CopyTrees) are reported as

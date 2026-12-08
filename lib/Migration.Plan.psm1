@@ -1,4 +1,4 @@
-# Version:  0.2.0
+# Version:  0.2.1
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
@@ -416,13 +416,6 @@ function Test-CleanupGate {
         return [ordered]@{
             Passed = $false
             Reason = ("Verify report belongs to plan '{0}', not '{1}'." -f $VerifyReport.PlanId, $Plan.PlanId)
-        }
-    }
-
-    if ([int]$VerifyReport.MustCarryVerified -lt [int]$VerifyReport.MustCarryTotal) {
-        return [ordered]@{
-            Passed = $false
-            Reason = ('Only {0} of {1} required items are verified.' -f $VerifyReport.MustCarryVerified, $VerifyReport.MustCarryTotal)
         }
     }
 

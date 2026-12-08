@@ -4,7 +4,7 @@
 # Severity Error/Warning only: informational style rules are not actionable in
 # a CLI tool that prints progress to the console.
 #
-# Version:  0.2.0
+# Version:  0.2.1
 # Updated:  2026-12-07 CST
 # =============================================================================
 @{
@@ -15,7 +15,5 @@
         'PSAvoidUsingWriteHost'
         # -WhatIf/ShouldProcess is used instead of per-call confirmation prompts.
         'PSUseShouldProcessForStateChangingFunctions'
-        # Parameters are documented through comment-based help, not inline.
-        'PSReviewUnusedParameter'
     )
 }

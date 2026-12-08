@@ -1,4 +1,4 @@
-# Version:  0.2.0
+# Version:  0.2.1
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -148,19 +148,11 @@ try {
 
     Write-MigrationLog -Message ('01-Audit {0} on {1}' -f $Config.Version, $env:COMPUTERNAME)
 
-    $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
-        [Security.Principal.WindowsBuiltInRole]::Administrator)
-
-    if (-not $IsAdmin) {
-        Write-MigrationLog -Level Warn -Message 'not elevated: -AllUsers AppX inventory falls back to the current user.'
-    }
-
     $Items = [System.Collections.Generic.List[object]]::new()
 
     Write-MigrationLog -Message 'collecting application inventory'
     $Applications = @(Get-InstalledApplication)
     $Applications | Export-Csv -LiteralPath (Join-Path -Path $Output -ChildPath 'apps.csv') -NoTypeInformation -Encoding UTF8
-    Write-JsonFile -Path (Join-Path -Path $Output -ChildPath 'apps.json') -InputObject @{ Applications = $Applications } | Out-Null
     Write-MigrationLog -Message ('inventory: {0} entries' -f $Applications.Count)
 
     $Winget = Export-WinGetPackageList -Path (Join-Path -Path $Output -ChildPath 'winget-export.json')

@@ -1,9 +1,8 @@
-# Version:  0.2.0
+# Version:  0.2.1
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-$script:ModuleVersion = '0.2.0'
 $script:LogPath       = $null
 $script:DebugEnabled  = ($env:MIGRATION_DEBUG -eq '1')
 
@@ -339,6 +338,31 @@ function New-MigrationId {
 # Safety
 # -----------------------------------------------------------------------------
 
+function Test-MigrationPrivateKeyFile {
+    <#
+    .SYNOPSIS
+        Return $true for an SSH private key file name.
+
+    .DESCRIPTION
+        Capture copies .ssh by default but must not put private keys on an
+        unencrypted external drive unless the operator asks for it.
+
+    .PARAMETER Name
+        File name such as id_ed25519 or id_rsa.pub.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    if ($Name -notmatch '^id_') {
+        return $false
+    }
+
+    return ($Name -notmatch '\.pub$')
+}
+
 function Test-MigrationPathDenied {
     <#
     .SYNOPSIS
@@ -446,6 +470,7 @@ Export-ModuleMember -Function @(
     'Get-MigrationMachine'
     'Get-MigrationFileHash'
     'New-MigrationId'
+    'Test-MigrationPrivateKeyFile'
     'Test-MigrationPathDenied'
     'Test-MigrationPathUnderRoot'
     'Get-ObjectPropertyValue'
