@@ -1,2 +1,7 @@
-
+# Generated audit/capture artefacts - machine specific, never committed
 SoftwareInventory/
+logs/
+commit_msg/
+
+# Delivery packages
+*.zip
