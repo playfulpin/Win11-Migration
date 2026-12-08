@@ -8,7 +8,7 @@ vault: package list, configuration files, registry branches, WSL distro list
 and personal file trees. Cloning is avoided because it carries the old
 machine's drivers, device state and accumulated cruft across.
 
-Version: **0.2.1**
+Version: **0.2.2**
 
 ## Phase model
 
@@ -51,6 +51,43 @@ Get-Content E:\MigrationVault\wsl\export-commands.txt
 `05-Cleanup.ps1` refuses to run unless `verify-report.json` has
 `GatePassed: true` **and** carries the same `PlanId` as the plan.
 
+## Cleaning the old PC first
+
+The gate exists to stop cleanup before its files are safe. For local junk that
+can be re-created (duplicate files, old installers, stale downloads) the
+quarantine itself is that safety net, so cleanup can run before the new PC
+exists:
+
+```powershell
+.\bin\01-Audit.ps1                       # writes cleanup-plan.json
+# review SoftwareInventory\cleanup-plan.json; delete or edit items freely
+.\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -Mode Quarantine -AllowUnverified -WhatIf
+.\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -Mode Quarantine -AllowUnverified
+```
+
+Quarantine moves items into the vault, logs every move and writes
+`Restore-Quarantine.ps1`. `-AllowUnverified` is refused for `Purge`; nothing is
+actually deleted until the retention period has passed. The plan proposes three
+kinds of file: byte-identical duplicates (SHA256), installers and archives under
+`InstallerRoots` older than `InstallerMinAgeDays`, and untouched top-level
+entries under `StaleFileRoots` (`StaleFileDays`, 730 days, Downloads by
+default). A folder is proposed only when its newest file is older than the
+threshold, and it is moved whole, so a tree is never split. Set
+`StaleFileDays = 0` to disable.
+
+## Special cases
+
+- **Desktop shortcuts**: `*.lnk` files from the user and public desktops are
+  captured and merged back into the existing desktops. Existing links are kept
+  unless `03-Build.ps1 -Force` is passed.
+- **Portable tools in `C:\Utilities`**: captured as a file tree. After the new
+  install, copy `vault\trees\Utilities` back to `C:\Utilities`; nothing is
+  installed or registered.
+- **Stardock Fences**: `%APPDATA%\Stardock\Fences\Backups` is captured and
+  `HKCU\Software\Stardock\Fences` is exported. On the new PC install Fences,
+  restore the backups folder, run `03-Build.ps1 -RestoreRegistry` (or import the
+  `.reg` file), then sign out and back in.
+
 ## Requirements
 
 - Windows PowerShell 5.1 or PowerShell 7.x (both verified).
@@ -81,7 +118,8 @@ deprecated/     superseded scripts, kept read-only
 2. **A gate precedes cleanup.** Every captured artefact must be verified, for
    the same plan, before the old PC is touched. Installed applications are
    reported but do not gate cleanup: a fresh install never reproduces every
-   registry entry.
+   registry entry. `-Mode Quarantine -AllowUnverified` skips the gate for local
+   junk cleanup before migration; `Purge` always requires a passing report.
 3. **Paths are checked twice.** The plan only proposes items inside configured
    scan roots and outside `DenyPathPatterns`; the executor re-checks both
    before moving a file.
@@ -89,6 +127,11 @@ deprecated/     superseded scripts, kept read-only
    refused, because its paths describe another disk.
 5. **Defaults are conservative.** Unmatched software is `Keep`. `SysMain`
    disabling is `Manual`. Registry restore is opt-in.
+6. **The vault is not encrypted by the pipeline.** It holds configuration
+   files, registry exports and, with `-CopyTrees`, personal data. Put it on a
+   BitLocker-encrypted drive or inside a VeraCrypt container; making the code
+   repository private does nothing for the vault, which lives outside it. SSH
+   private keys are excluded unless `-IncludePrivateKeys` is passed.
 
 ## Exit codes
 

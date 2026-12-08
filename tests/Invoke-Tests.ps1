@@ -1,4 +1,4 @@
-# Version:  0.2.1
+# Version:  0.2.2
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -98,8 +98,8 @@ try {
     # Configuration
     # -------------------------------------------------------------------------
 
-    Test-Case -Name 'config version is 0.2.1' -Body {
-        Assert-Equal -Expected '0.2.1' -Actual $Config.Version
+    Test-Case -Name 'config version is 0.2.2' -Body {
+        Assert-Equal -Expected '0.2.2' -Actual $Config.Version
     }
 
     Test-Case -Name 'config exposes every required section' -Body {
@@ -251,6 +251,40 @@ try {
     Test-Case -Name 'gate opens for a complete matching report' -Body {
         $Gate = Test-CleanupGate -VerifyReport ([PSCustomObject]@{ GatePassed = $true; PlanId = 'plan-1'; MustCarryTotal = 5; MustCarryVerified = 5 }) -Plan ([PSCustomObject]@{ PlanId = 'plan-1' })
         Assert-True -Condition $Gate.Passed
+    }
+
+    Test-Case -Name 'stale rule proposes old files only' -Body {
+        $Now = Get-Date '2026-12-07'
+        $Files = @(
+            [PSCustomObject]@{ Name = 'old.bin'; FullName = 'C:\Downloads\old.bin'; Length = 10; LastWriteTime = $Now.AddDays(-800); Extension = '.bin' }
+            [PSCustomObject]@{ Name = 'new.bin'; FullName = 'C:\Downloads\new.bin'; Length = 10; LastWriteTime = $Now.AddDays(-10); Extension = '.bin' }
+        )
+        $Items = @(Get-StaleFilePlanItem -Entries $Files -Days 730 -ReferenceDate $Now)
+        Assert-Equal -Expected 1 -Actual $Items.Count
+        Assert-Equal -Expected 'StaleFile' -Actual $Items[0].Category
+        Assert-Equal -Expected 'Quarantine' -Actual $Items[0].Action
+
+        $Disabled = @(Get-StaleFilePlanItem -Entries $Files -Days 0 -ReferenceDate $Now)
+        Assert-Equal -Expected 0 -Actual $Disabled.Count
+
+        $OldFolder = New-Item -ItemType Directory -Path (Join-Path $TempRoot 'old-folder') -Force
+        Set-Content -LiteralPath (Join-Path $OldFolder.FullName 'a.bin') -Value 'abc' -Encoding ASCII
+        (Get-Item -LiteralPath (Join-Path $OldFolder.FullName 'a.bin')).LastWriteTime = $Now.AddDays(-900)
+        $OldFolderItems = @(Get-StaleFilePlanItem -Entries @($OldFolder) -Days 730 -ReferenceDate $Now)
+        Assert-Equal -Expected 1 -Actual $OldFolderItems.Count
+        Assert-True -Condition ([long]$OldFolderItems[0].SizeBytes -gt 0)
+
+        $LiveFolder = New-Item -ItemType Directory -Path (Join-Path $TempRoot 'live-folder') -Force
+        Set-Content -LiteralPath (Join-Path $LiveFolder.FullName 'a.bin') -Value 'abc' -Encoding ASCII
+        $LiveFolder.LastWriteTime = $Now.AddDays(-900)
+        Assert-Equal -Expected 0 -Actual @(Get-StaleFilePlanItem -Entries @($LiveFolder) -Days 730 -ReferenceDate $Now).Count
+    }
+
+    Test-Case -Name 'config captures shortcuts, fences and portable utilities' -Body {
+        Assert-Equal -Expected 2 -Actual (@($Config.ConfigFiles | Where-Object { $_.Name -like 'Desktop shortcuts*' }).Count)
+        Assert-Equal -Expected 1 -Actual (@($Config.ConfigFiles | Where-Object { $_.Name -like '*Fences*' }).Count)
+        Assert-Equal -Expected 1 -Actual (@($Config.RegistryKeys | Where-Object { $_.Key -eq 'HKCU\Software\Stardock\Fences' }).Count)
+        Assert-Equal -Expected 1 -Actual (@($Config.FileTrees | Where-Object { $_.Name -eq 'Utilities' }).Count)
     }
 
     Test-Case -Name 'ssh private keys are recognised' -Body {

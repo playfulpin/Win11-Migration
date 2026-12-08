@@ -1,4 +1,4 @@
-# Version:  0.2.1
+# Version:  0.2.2
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
@@ -373,6 +373,79 @@ function Get-InstallerCachePlanItem {
     return $Items.ToArray()
 }
 
+function Get-StaleFilePlanItem {
+    <#
+    .SYNOPSIS
+        Propose quarantine for files that have not been written for a long time.
+
+    .PARAMETER Entries
+        Top-level files and folders from a stale root.  A folder is proposed as
+        one item, and only when its newest file is older than the threshold, so
+        a tree is never split and never taken while it is still in use.
+
+    .PARAMETER Days
+        Age threshold in days.  Zero disables the rule.
+
+    .PARAMETER ReferenceDate
+        "Now" for the age comparison.  Supplied so tests are deterministic.
+
+    .DESCRIPTION
+        Uses last-write time, not last-access: Windows disables access-time
+        updates on most installs, so an access-based rule would flag files that
+        are in daily use.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]$Entries,
+
+        [Parameter(Mandatory)]
+        [int]$Days,
+
+        [Parameter(Mandatory)]
+        [datetime]$ReferenceDate
+    )
+
+    $Items = [System.Collections.Generic.List[object]]::new()
+
+    if ($Days -le 0 -or $null -eq $Entries -or $Entries.Count -eq 0) {
+        return $Items.ToArray()
+    }
+
+    $Cutoff = $ReferenceDate.AddDays(-1 * $Days)
+
+    foreach ($Entry in $Entries) {
+        $Newest = $Entry.LastWriteTime
+        $Size   = [long]0
+
+        if ($Entry -is [System.IO.DirectoryInfo]) {
+            $Children = @(Get-ChildItem -LiteralPath $Entry.FullName -File -Recurse -Force -ErrorAction SilentlyContinue)
+            $Size = [long](($Children | Measure-Object -Property Length -Sum).Sum)
+
+            if ($Children.Count -gt 0) {
+                $Newest = [datetime]($Children | Measure-Object -Property LastWriteTime -Maximum).Maximum
+            }
+        }
+        else {
+            $Size = [long]$Entry.Length
+        }
+
+        if ($Newest -ge $Cutoff) {
+            continue
+        }
+
+        $AgeDays = [int]($ReferenceDate - $Newest).TotalDays
+
+        $Items.Add((New-CleanupPlanItem -Category 'StaleFile' -Action 'Quarantine' -Risk 'Manual' `
+                    -Name $Entry.Name -Path $Entry.FullName -SizeBytes $Size `
+                    -Evidence ("Not written for {0} days (threshold {1})." -f $AgeDays, $Days) `
+                    -Restore 'Restore-Quarantine.ps1 in the quarantine run folder.'))
+    }
+
+    return $Items.ToArray()
+}
+
 function Test-CleanupGate {
     <#
     .SYNOPSIS
@@ -468,6 +541,7 @@ function Test-QuarantinePathSafe {
         [string[]]$Roots,
 
         [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
         [string[]]$DenyPatterns
     )
 
@@ -490,6 +564,7 @@ Export-ModuleMember -Function @(
     'Get-ScanFile'
     'Get-DuplicatePlanItem'
     'Get-InstallerCachePlanItem'
+    'Get-StaleFilePlanItem'
     'Test-CleanupGate'
     'Get-QuarantineRelativePath'
     'Test-QuarantinePathSafe'

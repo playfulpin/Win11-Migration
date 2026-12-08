@@ -1,4 +1,4 @@
-# Version:  0.2.1
+# Version:  0.2.2
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -222,6 +222,42 @@ try {
 
     foreach ($Item in $InstallerItems) {
         $Items.Add($Item)
+    }
+
+    # Stale files: untouched for StaleFileDays, under StaleFileRoots.  Paths
+    # already proposed above are not proposed twice.
+    $StaleDays = 0
+
+    if ($Config.ContainsKey('StaleFileDays')) {
+        $StaleDays = [int]$Config['StaleFileDays']
+    }
+
+    if ($StaleDays -gt 0) {
+        $StaleRoots = @()
+
+        if ($Config.ContainsKey('StaleFileRoots')) {
+            $StaleRoots = @($Config['StaleFileRoots'] | ForEach-Object { Expand-MigrationPath -Path $_ })
+        }
+
+        $StaleEntries = @()
+
+        foreach ($StaleRoot in $StaleRoots) {
+            $StaleEntries += @(Get-ChildItem -LiteralPath $StaleRoot -Force -ErrorAction SilentlyContinue)
+        }
+
+        $Seen = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList ([System.StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($Item in $Items) {
+            if (-not [string]::IsNullOrWhiteSpace([string]$Item.Path)) {
+                [void]$Seen.Add([string]$Item.Path)
+            }
+        }
+
+        foreach ($Item in (Get-StaleFilePlanItem -Entries $StaleEntries -Days $StaleDays -ReferenceDate $ReferenceDate)) {
+            if ($Seen.Add([string]$Item.Path)) {
+                $Items.Add($Item)
+            }
+        }
     }
 
     $PlanItems = $Items.ToArray()

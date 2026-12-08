@@ -3,7 +3,7 @@
 > Supersedes `Win 11 PC migration strategy blueprint.md`, which covered only
 > capture and stopped before verification, cleanup and decommission.
 
-Version: **0.2.1**
+Version: **0.2.2**
 
 ## Goal and non-goals
 
@@ -37,6 +37,11 @@ that debt.
 The whole of `%APPDATA%` is never copied: it contains hardware-bound caches and
 absolute paths. Layer 2 is a curated list in `Migration.config.psd1`.
 
+The special cases stay inside the same model: desktop `*.lnk` files are
+captured with `Patterns`, `C:\Utilities` is a file tree (portable tools are
+copied back, never installed), and Stardock Fences contributes its backups
+folder plus `HKCU\Software\Stardock\Fences`.
+
 ## Phase gates
 
 Each phase has an entry condition and an exit condition. A phase that has not
@@ -53,6 +58,10 @@ met its exit condition does not hand over to the next one.
 
 The retention period (default 30 days, `RetentionDays`) is the rollback window.
 Nothing is purged before it expires.
+
+Local junk may be cleaned before the new PC exists: `05-Cleanup.ps1 -Mode
+Quarantine -AllowUnverified` skips the gate because quarantine is reversible
+and every move is logged. `Purge` still requires a passing report.
 
 ## Cleanup taxonomy
 

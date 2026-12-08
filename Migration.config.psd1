@@ -4,11 +4,11 @@
 # Sourced by lib/Migration.Common.psm1 (Get-MigrationConfig).  Values are data
 # only; no code is executed.
 #
-# Version:  0.2.1
+# Version:  0.2.2
 # Updated:  2026-12-07 CST
 # =============================================================================
 @{
-    Version          = '0.2.1'
+    Version          = '0.2.2'
 
     # Where capture artefacts live when -Vault is not passed on the command
     # line.  An external drive is strongly recommended (see README).
@@ -62,6 +62,14 @@
     InstallerExtensions = @('.exe', '.msi', '.msix', '.appx', '.iso', '.zip', '.7z', '.rar', '.img')
     InstallerMinAgeDays = 180
     InstallerRoots      = @('%USERPROFILE%\Downloads')
+
+    # Files under StaleFileRoots that were not written for this many days are
+    # proposed for quarantine (reversible).  Last-write time is used, not
+    # last-access: Windows disables access-time updates on most installs, so
+    # an access-based rule would flag files that are used every day.
+    # Set StaleFileDays to 0 to disable the rule.
+    StaleFileDays  = 730
+    StaleFileRoots = @('%USERPROFILE%\Downloads')
 
     # Applications matched here are proposed for removal.  'Match' is an exact
     # name; 'Pattern' uses -like wildcards.  Anything not matched is Keep.
@@ -151,6 +159,9 @@
         @{ Name = 'Git config';                       Source = '%USERPROFILE%\.gitconfig';                                                Target = '%USERPROFILE%\.gitconfig';                                                MustCarry = $true; Sensitive = $false }
         @{ Name = 'VS Code user settings';            Source = '%APPDATA%\Code\User\settings.json';                                       Target = '%APPDATA%\Code\User\settings.json';                                       MustCarry = $true; Sensitive = $false }
         @{ Name = 'SSH configuration';                Source = '%USERPROFILE%\.ssh';                                                       Target = '%USERPROFILE%\.ssh';                                                       MustCarry = $true; Sensitive = $true }
+        @{ Name = 'Desktop shortcuts (user)';         Source = '%USERPROFILE%\Desktop';                                                    Target = '%USERPROFILE%\Desktop';                                                    MustCarry = $true;  Sensitive = $false; Patterns = @('*.lnk') }
+        @{ Name = 'Desktop shortcuts (public)';       Source = '%PUBLIC%\Desktop';                                                          Target = '%PUBLIC%\Desktop';                                                          MustCarry = $false; Sensitive = $false; Patterns = @('*.lnk') }
+        @{ Name = 'Stardock Fences backups';          Source = '%APPDATA%\Stardock\Fences\Backups';                                        Target = '%APPDATA%\Stardock\Fences\Backups';                                        MustCarry = $true;  Sensitive = $false }
     )
 
     # Registry keys exported with `reg export` and imported by 03-Build.ps1
@@ -160,6 +171,7 @@
         @{ Name = 'Explorer preferences';       Key = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';           MustCarry = $true }
         @{ Name = 'File associations (user)';   Key = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts';            MustCarry = $false }
         @{ Name = 'Console settings';           Key = 'HKCU\Console';                                                               MustCarry = $false }
+        @{ Name = 'Stardock Fences';             Key = 'HKCU\Software\Stardock\Fences';                                              MustCarry = $true }
     )
 
     # Personal trees.  Recorded in the manifest always; copied to the vault
@@ -171,6 +183,7 @@
         @{ Name = 'Videos';    Source = '%USERPROFILE%\Videos';    MustCarry = $false }
         @{ Name = 'Music';     Source = '%USERPROFILE%\Music';     MustCarry = $false }
         @{ Name = 'Code';      Source = 'C:\git_root';             MustCarry = $true }
+        @{ Name = 'Utilities'; Source = 'C:\Utilities';            MustCarry = $true }
     )
 
     # Quarantined items are purged only after this many days.

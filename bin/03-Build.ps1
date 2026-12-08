@@ -1,4 +1,4 @@
-# Version:  0.2.1
+# Version:  0.2.2
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
@@ -51,6 +51,35 @@ function Restore-ConfigItem {
     }
 
     if ($Item.IsDirectory) {
+        $Patterns = @(Get-ObjectPropertyValue -InputObject $Item -Name 'Patterns' | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+
+        if ($Patterns.Count -gt 0) {
+            if (-not $PSCmdlet.ShouldProcess($Target, 'Restore matching files')) {
+                return 'WhatIf'
+            }
+
+            New-MigrationDirectory -Path $Target | Out-Null
+            $Restored = 0
+
+            foreach ($File in (Get-ChildItem -LiteralPath $Source -File -Force)) {
+                $Destination = Join-Path -Path $Target -ChildPath $File.Name
+
+                if ((Test-Path -LiteralPath $Destination) -and -not $Overwrite) {
+                    continue
+                }
+
+                Copy-Item -LiteralPath $File.FullName -Destination $Destination -Force
+                $Restored++
+            }
+
+            if ($Restored -eq 0) {
+                Write-MigrationLog -Level Warn -Message ('no files restored, target already populated: {0}' -f $Target)
+                return 'Kept'
+            }
+
+            return 'Restored'
+        }
+
         if ((Test-Path -LiteralPath $Target) -and -not $Overwrite) {
             Write-MigrationLog -Level Warn -Message ('exists, not overwritten (use -Force): {0}' -f $Target)
             return 'Kept'

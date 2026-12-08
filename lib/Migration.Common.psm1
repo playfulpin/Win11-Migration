@@ -1,4 +1,4 @@
-# Version:  0.2.1
+# Version:  0.2.2
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
@@ -377,6 +377,7 @@ function Test-MigrationPathDenied {
         [string]$Path,
 
         [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
         [string[]]$Patterns
     )
 

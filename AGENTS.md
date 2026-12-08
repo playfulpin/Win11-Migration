@@ -18,7 +18,7 @@ anything.
 
 1. Increment `Version` in `Migration.config.psd1` using SemVer.
 2. Update `# Version:` and `# Updated:` in the header of every file you touch.
-   Format is exactly `# Version:  0.2.1` and `# Updated:  2026-12-07 CST`
+   Format is exactly `# Version:  0.2.2` and `# Updated:  2026-12-07 CST`
    (two spaces after the colon, explicit time zone).
 3. Add a `CHANGELOG.md` entry: version, date, summary, new functionality, fixes,
    breaking changes.

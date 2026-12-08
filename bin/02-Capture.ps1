@@ -1,4 +1,4 @@
-# Version:  0.2.1
+# Version:  0.2.2
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -54,9 +54,16 @@ function Copy-CaptureItem {
         Sha256     = ''
         FileCount  = 0
         IsDirectory = $false
+        Patterns   = @()
         Captured   = $false
         MustCarry  = [bool]$Item.MustCarry
         Sensitive  = [bool]$Item.Sensitive
+    }
+
+    $Patterns = @()
+
+    if ($Item.ContainsKey('Patterns')) {
+        $Patterns = @($Item['Patterns'])
     }
 
     if (-not (Test-Path -LiteralPath $Source)) {
@@ -71,6 +78,25 @@ function Copy-CaptureItem {
         New-MigrationDirectory -Path $VaultPath | Out-Null
 
         foreach ($Child in (Get-ChildItem -LiteralPath $Source -Force)) {
+            if ($Patterns.Count -gt 0) {
+                if ($Child.PSIsContainer) {
+                    continue
+                }
+
+                $Matched = $false
+
+                foreach ($Pattern in $Patterns) {
+                    if ($Child.Name -like $Pattern) {
+                        $Matched = $true
+                        break
+                    }
+                }
+
+                if (-not $Matched) {
+                    continue
+                }
+            }
+
             if (-not $IncludePrivateKeys -and (Test-MigrationPrivateKeyFile -Name $Child.Name)) {
                 Write-MigrationLog -Level Warn -Message ('private key not captured (use -IncludePrivateKeys): {0}' -f $Child.FullName)
                 continue
@@ -80,6 +106,7 @@ function Copy-CaptureItem {
         }
 
         $Record.IsDirectory = $true
+        $Record.Patterns    = $Patterns
         $Record.FileCount = @(Get-ChildItem -LiteralPath $VaultPath -File -Recurse -Force -ErrorAction SilentlyContinue).Count
     }
     else {

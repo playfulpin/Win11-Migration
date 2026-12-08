@@ -3,6 +3,54 @@
 All notable changes to this project are documented here. Format follows
 Keep a Changelog; the project uses Semantic Versioning.
 
+## [0.2.2] - 2026-12-08
+
+Cleanup can now run before the new PC exists, and the special cases that were
+being moved by hand are part of the pipeline.
+
+### Added
+
+- Stale-file rule: top-level entries under `StaleFileRoots` that have not been
+  written for `StaleFileDays` (default 730, Downloads) are proposed for
+  quarantine with `Risk = Manual`. A folder is proposed only when its newest
+  file is older than the threshold, and then as one item, so a tree is never
+  split by file-level quarantine. Last-write time is used because Windows
+  disables access-time updates on most installs. Set `StaleFileDays = 0` to
+  disable.
+- `05-Cleanup.ps1 -AllowUnverified` permits `-Mode Quarantine` without a verify
+  report, for cleaning the old PC first. `Purge` still refuses without a
+  report. Every move is logged and `Restore-Quarantine.ps1` undoes it.
+- Desktop shortcuts: `*.lnk` from the user and public desktops are captured and
+  merged back into the existing desktops; existing links are kept unless
+  `03-Build.ps1 -Force` is passed.
+- Stardock Fences: `%APPDATA%\Stardock\Fences\Backups` is captured as a
+  directory and `HKCU\Software\Stardock\Fences` is exported with the registry
+  keys.
+- `C:\Utilities` is a captured file tree; portable tools are copied back
+  rather than installed.
+
+### Changed
+
+- `ConfigFiles` items accept `Patterns`, applied to directory sources by
+  capture, restore and verify. The capture manifest records the patterns.
+- Quarantine accepts paths under `StaleFileRoots` as approved roots.
+- `Test-QuarantinePathSafe` accepts an empty `DenyPathPatterns` instead of
+  failing to bind; the check still requires the path to be inside a root.
+- On the reference machine the plan grew from 954 to 964 items (60.0 GB):
+  617 installers and 10 stale entries, most of it two untouched folders in
+  Downloads (23.5 GB and 1.1 GB). Scanning downloads recursively instead would
+  have proposed 4,838 individual files and split those trees apart.
+- Version 0.2.2.
+
+### Testing
+
+- `tests/Invoke-Tests.ps1`: 25 tests pass on Windows PowerShell 5.1 and
+  PowerShell 7.6.10.
+- PSScriptAnalyzer over bin, lib and tests: 0 findings.
+- `01-Audit.ps1` re-run against this machine.
+- Integration fixture re-run, including shortcut capture and
+  `-AllowUnverified` quarantine.
+
 ## [0.2.1] - 2026-12-07
 
 Review pass over 0.2.0. Two findings would have blocked a real migration.

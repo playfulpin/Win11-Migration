@@ -1,4 +1,4 @@
-# Version:  0.2.1
+# Version:  0.2.2
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
@@ -7,6 +7,8 @@ param(
     [string]$Plan,
 
     [string]$VerifyReport = '',
+
+    [switch]$AllowUnverified,
 
     [ValidateSet('Preview', 'Quarantine', 'Purge')]
     [string]$Mode = 'Preview',
@@ -85,12 +87,16 @@ try {
     }
 
     if ([string]::IsNullOrWhiteSpace($VerifyReport)) {
-        if ($Mode -ne 'Preview') {
-            Write-MigrationLog -Level Error -Message ("-Mode {0} requires -VerifyReport." -f $Mode)
+        if ($Mode -eq 'Preview') {
+            Write-MigrationLog -Level Warn -Message 'preview only: no verify report supplied, gate not evaluated.'
+        }
+        elseif ($AllowUnverified -and $Mode -eq 'Quarantine') {
+            Write-MigrationLog -Level Warn -Message '-AllowUnverified: quarantining without a verification gate; every move is logged and Restore-Quarantine.ps1 undoes it.'
+        }
+        else {
+            Write-MigrationLog -Level Error -Message ("-Mode {0} requires -VerifyReport; only Quarantine accepts -AllowUnverified." -f $Mode)
             exit 2
         }
-
-        Write-MigrationLog -Level Warn -Message 'preview only: no verify report supplied, gate not evaluated.'
     }
     else {
         if (-not (Test-Path -LiteralPath $VerifyReport)) {
@@ -112,6 +118,15 @@ try {
     $QuarantineItems = @($PlanObject.Items | Where-Object { $_.Action -eq 'Quarantine' })
     $QuarantineRoot  = Join-Path -Path $VaultPath -ChildPath 'quarantine'
     $AllowedRoots    = @($Config.ScanRoots + $Config.InstallerRoots | ForEach-Object { Expand-MigrationPath -Path $_ })
+    $StaleRoots      = @()
+
+    if ($Config.ContainsKey('StaleFileRoots')) {
+        $StaleRoots = @($Config['StaleFileRoots'])
+    }
+
+    foreach ($StaleRoot in $StaleRoots) {
+        $AllowedRoots += Expand-MigrationPath -Path $StaleRoot
+    }
 
     switch ($Mode) {
         'Preview' {
@@ -269,11 +284,19 @@ catch {
     verify-report.json from 04-Verify.ps1.  Required for Quarantine and Purge;
     Preview runs without it because it changes nothing.
 
+.PARAMETER AllowUnverified
+    Allows Quarantine without a verify report, for cleaning the old PC before
+    the new one exists.  Every move is logged and reversible; Purge still
+    requires a report.
+
 .PARAMETER RetentionDays
     Overrides the configured retention period for Purge.
 
 .EXAMPLE
     .\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json
+
+.EXAMPLE
+    .\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -Mode Quarantine -AllowUnverified -WhatIf
 
 .EXAMPLE
     .\bin\05-Cleanup.ps1 -Plan .\SoftwareInventory\cleanup-plan.json -VerifyReport .\SoftwareInventory\verify-report.json -Mode Quarantine -WhatIf

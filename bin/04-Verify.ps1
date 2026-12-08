@@ -1,4 +1,4 @@
-# Version:  0.2.1
+# Version:  0.2.2
 # Updated:  2026-12-07 CST
 #Requires -Version 5.1
 [CmdletBinding()]
@@ -130,7 +130,15 @@ try {
         }
 
         if ($Item.IsDirectory) {
-            $Count = @(Get-ChildItem -LiteralPath $Target -File -Recurse -ErrorAction SilentlyContinue).Count
+            $Patterns = @(Get-ObjectPropertyValue -InputObject $Item -Name 'Patterns' | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+            $Count = @(Get-ChildItem -LiteralPath $Target -File -Recurse -Force -ErrorAction SilentlyContinue).Count
+
+            if ($Patterns.Count -gt 0) {
+                $Count = @(Get-ChildItem -LiteralPath $Target -File -Force -ErrorAction SilentlyContinue | Where-Object {
+                        $Name = $_.Name
+                        $null -ne ($Patterns | Where-Object { $Name -like $_ })
+                    }).Count
+            }
 
             if ($Count -ge [int]$Item.FileCount) {
                 $Results.Add((Add-VerifyResult -Category 'ConfigFile' -Name $Item.Name -MustCarry ([bool]$Item.MustCarry) -Status 'Verified' -Detail ("{0} files" -f $Count)))
